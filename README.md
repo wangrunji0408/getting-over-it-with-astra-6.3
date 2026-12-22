@@ -4,7 +4,7 @@ English · [简体中文](README-CN.md)
 
 Astra 6.3 autonomously trained this AI model to beat *Getting Over It with Bennett Foddy* on its own.
 
-![Astra climbing from the start to the credits, with a close-up of the hammer and a full-map trace](assets/ascent.gif)
+![The model’s climb from the start to the credits, with a close-up of the hammer and a full-map trace](assets/ascent.gif)
 
 **08:59.92 · 10× replay.** The close-up tracks the body in cyan and the hammerhead in orange. The map on the right shows the full route, including falls and retries. Both traces come from recorded physics positions, not predicted targets.
 
@@ -38,9 +38,15 @@ Read from the bottom up. The cyan line connects climbing waypoints **1–183**. 
 
 [![Waypoint map from the foot of the mountain to the finish](assets/waypoints.svg)](assets/waypoints.svg)
 
-## How Astra learned to climb
+## How the training data was generated
 
-We first divided the mountain into waypoint transitions and ran many short attempts in the original Unity game. We then tested longer climbs from the start. Those runs exposed a gap: arriving at a ledge with momentum is different from starting there at rest. We collected more examples of carrying a swing into the next climb and recovering after a slip.
+**Run short climbs in parallel.** Multiple Linux instances of the original Unity game ran without graphics or sound. We loaded saves near waypoints and varied starting positions, hammer angles or action sampling seeds. For difficult moves, we also started one ledge earlier or replayed a promising approach and tried different swings from there.
+
+**Record the state and action together.** We logged body, hammerhead and cursor positions at 120 Hz. Every 12 physics ticks, we stored 20 observations (positions, velocities, recent mouse inputs and relative goal) and three action values (relative target coordinates and an input cap). The training code uses the recorded positions to sample terrain around the body and hammerhead.
+
+**Select examples by outcome.** [Strict samples](agent/strict_pack.py) require entering the next waypoint's radius. Some hard-section searches also accepted landing at a later waypoint. [Moving transitions](agent/chain_data.py) capture arrivals with momentum followed by another hit. [Recovery examples](agent/progress_data.py) are scored by route progress over the next 0.5–5 seconds. A failed run can still contain useful moves.
+
+## How the model learned to climb
 
 1. **Learn from successful moves.** We checked waypoint hits against the recorded positions, removed duplicate and idle rows from the extra hard-section samples, and balanced sampling across sections. Recovery examples account for 40% of the policy's training draws, not necessarily 40% of the raw data.
 2. **Preserve different ways to move.** The [policy](agent/train_travel.py) was trained from scratch for 14 epochs by maximizing the likelihood of demonstrated actions under an eight-component Gaussian mixture. If a push and a pull can both work, the model can represent both instead of averaging them into a weak movement.
@@ -90,6 +96,21 @@ python "$REPO/agent/replay.py" runs/attempt/1-1715.npz
 [hour_check.py](tools/hour_check.py) checks the start, timing, trajectory continuity and credits event. Large position jumps require matching in-game teleporter evidence. [replay.py](agent/replay.py) recomputes decisions offline from saved observations.
 
 ## Training on your own data
+
+### Collect new samples
+
+In the Linux workspace above, use an existing policy and a matching checkpoint. This example samples ordered waypoint hits with a different seed for each attempt:
+
+```bash
+python "$REPO/agent/collect_sections.py" trials --start 1 --save seeds/origin.xml --attempts 3 --seconds 16
+python "$REPO/agent/strict_pack.py" trials
+python "$REPO/agent/chain_data.py" trials
+python "$REPO/agent/progress_data.py" trials
+```
+
+The extractors produce `strict_add.npz`, `chain_data.npz` and `trials_good.npz`. The second reports when no moving transition qualifies. Change `--start` and `--save` together. [Cleaning](agent/clean191.py) also requires historical hard-section, segment and terrain archives. These datasets, saves and some early search scripts are not distributed, so the example alone cannot regenerate the full training set.
+
+### Train the networks
 
 ```bash
 python -m pip install torch

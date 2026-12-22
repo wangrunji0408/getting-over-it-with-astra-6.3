@@ -7,6 +7,7 @@ import os
 import socket
 import struct
 import subprocess
+from contextlib import contextmanager
 from pathlib import Path
 
 import numpy as np
@@ -96,24 +97,9 @@ def rollout(sock, controller, net, field, xy, seconds):
     return z[start : t + 1], np.array(actions, "f")
 
 
-def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("output", type=Path)
-    parser.add_argument("--seed", type=int, default=1715)
-    parser.add_argument("--seconds", type=int, default=3600)
-    args = parser.parse_args()
-    if not 1 <= args.seconds <= 3600:
-        parser.error("expected 1..3600 seconds")
-    route = (
-        json.loads(Path("points191.json").read_text())[:182]
-        + json.loads(Path("seeds/plans.json").read_text())[0][99:]
-    )
-    xy = np.array([[v["x"], v["y"]] for v in route])
-    controller = Optimist(args.seed)
-    net = dict(np.load(WEIGHTS / "travel1.npz"))
-    field = np.load("field.npz")["field"]
-    xml = Path("seeds/origin.xml").read_bytes()
-    d = args.output.resolve()
+@contextmanager
+def game_session(d, xml):
+    """Start one isolated Linux Unity process with a single initial save."""
     d.mkdir(parents=True, exist_ok=False)
     (d / "sections.bin").write_bytes(struct.pack("<i", len(xml)) + xml)
     with (d / "console").open("wb") as log:
@@ -145,7 +131,7 @@ def main():
             )
             client.close()
             try:
-                z, a = rollout(server, controller, net, field, xy, args.seconds)
+                yield server
             finally:
                 server.close()
                 try:
@@ -153,6 +139,27 @@ def main():
                 except subprocess.TimeoutExpired:
                     proc.terminate()
                     proc.wait()
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("output", type=Path)
+    parser.add_argument("--seed", type=int, default=1715)
+    parser.add_argument("--seconds", type=int, default=3600)
+    args = parser.parse_args()
+    if not 1 <= args.seconds <= 3600:
+        parser.error("expected 1..3600 seconds")
+    route = (
+        json.loads(Path("points191.json").read_text())[:182]
+        + json.loads(Path("seeds/plans.json").read_text())[0][99:]
+    )
+    xy = np.array([[v["x"], v["y"]] for v in route])
+    controller = Optimist(args.seed)
+    net = dict(np.load(WEIGHTS / "travel1.npz"))
+    field = np.load("field.npz")["field"]
+    d = args.output.resolve()
+    with game_session(d, Path("seeds/origin.xml").read_bytes()) as server:
+        z, a = rollout(server, controller, net, field, xy, args.seconds)
     p = z[:, :2]
     valid = bool(
         np.isfinite(z).all()
