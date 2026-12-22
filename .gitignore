@@ -34,3 +34,7 @@
 !/fastrec/checkpoint.s
 !/fastrec/batch.s
 !/fastrec/README.md
+!/fastrec/hud.cpp
+!/fastrec/hud_data.py
+!/fastrec/observation.py
+!/fastrec/render.sh

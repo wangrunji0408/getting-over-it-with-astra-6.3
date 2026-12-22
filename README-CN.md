@@ -2,7 +2,7 @@
 
 [English](README.md) · 简体中文
 
-Getting Over It with Astra 6.3 是一个能自主通关《Getting Over It with Bennett Foddy》的 AI 智能体。它实时读取原版游戏的物理状态，控制锤子从山脚一路爬到触发片尾字幕，全程不占用系统鼠标。
+Getting Over It with Astra 6.3 是一个能自主通关《掘地求升》的 AI 智能体。
 
 ![Astra 从起点到片尾字幕的完整轨迹，左侧放大显示挥锤动作，右侧显示全图进度](assets/ascent.gif)
 

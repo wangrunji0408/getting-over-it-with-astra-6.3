@@ -2,7 +2,7 @@
 
 English · [简体中文](README-CN.md)
 
-Getting Over It with Astra 6.3 is an AI agent that plays *Getting Over It with Bennett Foddy* autonomously from the foot of the mountain to the end credits. It reads the original game’s physics state and controls the hammer without moving your desktop mouse.
+Getting Over It with Astra 6.3 is an AI agent that beats *Getting Over It with Bennett Foddy* autonomously.
 
 ![Astra climbing from the start to the credits, with a close-up of the hammer and a full-map trace](assets/ascent.gif)
 
