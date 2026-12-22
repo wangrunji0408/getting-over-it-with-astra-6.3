@@ -2,7 +2,7 @@
 
 [English](README.md) · 简体中文
 
-Getting Over It with Astra 6.3 是一个能自主通关《掘地求升》的 AI 智能体。
+这是一个由 Astra 6.3 自主训练的 AI 模型，能独立通关《掘地求升》。
 
 ![Astra 从起点到片尾字幕的完整轨迹，左侧放大显示挥锤动作，右侧显示全图进度](assets/ascent.gif)
 

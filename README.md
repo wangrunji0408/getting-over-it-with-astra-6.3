@@ -2,7 +2,7 @@
 
 English · [简体中文](README-CN.md)
 
-Getting Over It with Astra 6.3 is an AI agent that beats *Getting Over It with Bennett Foddy* autonomously.
+Astra 6.3 autonomously trained this AI model to beat *Getting Over It with Bennett Foddy* on its own.
 
 ![Astra climbing from the start to the credits, with a close-up of the hammer and a full-map trace](assets/ascent.gif)
 
