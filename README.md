@@ -30,6 +30,15 @@ The first line gives a target relative to the body `(x, y)` and a cap on input m
 3. The [controller](agent/controller.py) can replace that proposal with an action from a similar successful state. A [critic](agent/critic.py) scores candidate outcomes. Unlike the local policy, the full controller uses map coordinates and region-specific recovery rules. [Flight](agent/flight.py) handles coasting near the summit.
 4. The [runner](agent/run.py) holds the target for 12 physics ticks. At 120 Hz it recomputes the error between the desired target and the in-game cursor and sends a capped `(dx, dy)` to the [Linux adapter](native/).
 
+## How Astra learned to climb
+
+We first divided the mountain into waypoint transitions and ran many short attempts in the original Unity game. We then tested longer climbs from the start. Those runs exposed a gap: arriving at a ledge with momentum is different from starting there at rest. We collected more examples of carrying a swing into the next climb and recovering after a slip.
+
+1. **Learn from successful moves.** We checked waypoint hits against the recorded positions, removed duplicate and idle rows from the extra hard-section samples, and balanced sampling across sections. Recovery examples account for 40% of the policy's training draws, not necessarily 40% of the raw data.
+2. **Preserve different ways to move.** The [policy](agent/train_travel.py) was trained from scratch for 14 epochs by maximizing the likelihood of demonstrated actions under an eight-component Gaussian mixture. If a push and a pull can both work, the model can represent both instead of averaging them into a weak movement.
+3. **Learn from setbacks too.** The [critic](agent/critic.py) trained for 10 epochs on outcomes from actual runs, including failures. At six offsets from 0.4 to 5.8 seconds, we measured route progress and checked whether the player was more than seven units below the starting height. The critic learns two progress estimates and a fall score.
+4. **Test the whole controller.** We indexed successful actions by state, tested difficult sections separately, then ran uninterrupted climbs. The results below measure the policy, critic, action retrieval and navigation together. The two neural networks alone were not evaluated as the complete agent.
+
 ## Full-game results
 
 In six uninterrupted runs from the start, the hybrid controller reached the credits within 60 minutes of **simulated game time**. There were no mid-run reloads or manual interventions.
