@@ -1,6 +1,10 @@
-# Getting Over It — Autonomous Climbing Agent
+# Getting Over It with Astra 6.3
 
 English · [简体中文](README-CN.md)
+
+![Astra climbing from the start to the credits, with a close-up of the hammer and a full-map trace](assets/ascent.gif)
+
+**08:59.92 · 10× replay.** The close-up tracks the body in cyan and the hammerhead in orange. The map on the right shows the full route, including falls and retries. Both traces come from recorded physics positions, not predicted targets.
 
 A research controller for *Getting Over It with Bennett Foddy*. It reads the game state, chooses where to move the hammer and adjusts the input every physics tick. It does not move the desktop mouse.
 
