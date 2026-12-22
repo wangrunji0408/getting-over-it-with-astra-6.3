@@ -30,6 +30,8 @@ The first line gives a target relative to the body `(x, y)` and a cap on input m
 3. The [controller](agent/controller.py) can replace that proposal with an action from a similar successful state. A [critic](agent/critic.py) scores candidate outcomes. Unlike the local policy, the full controller uses map coordinates and region-specific recovery rules. [Flight](agent/flight.py) handles coasting near the summit.
 4. The [runner](agent/run.py) holds the target for 12 physics ticks. At 120 Hz it recomputes the error between the desired target and the in-game cursor and sends a capped `(dx, dy)` to the [Linux adapter](native/).
 
+The [macOS recorder](fastrec/) uses the Select2 controller and captures accelerated Unity gameplay with sound. A recorded run with seed 14083 reached the finish in **15:45.78** and showed the credits.
+
 ## Waypoint map
 
 Read from the bottom up. The cyan line connects climbing waypoints **1–183**. The controller can target **183** on approach to the flight zone. Once in flight, it aims directly at **191**. The dashed line shows the target direction, not a prescribed path. Unused points **184–190** are omitted.

@@ -22,3 +22,15 @@
 /assets/*
 !/assets/ascent.gif
 !/assets/waypoints.svg
+
+!/fastrec/
+/fastrec/*
+!/fastrec/select2.py
+!/fastrec/record14083.py
+!/fastrec/live.py
+!/fastrec/finish.py
+!/fastrec/practice.py
+!/fastrec/capture.mm
+!/fastrec/checkpoint.s
+!/fastrec/batch.s
+!/fastrec/README.md
