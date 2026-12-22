@@ -30,6 +30,12 @@ The first line gives a target relative to the body `(x, y)` and a cap on input m
 3. The [controller](agent/controller.py) can replace that proposal with an action from a similar successful state. A [critic](agent/critic.py) scores candidate outcomes. Unlike the local policy, the full controller uses map coordinates and region-specific recovery rules. [Flight](agent/flight.py) handles coasting near the summit.
 4. The [runner](agent/run.py) holds the target for 12 physics ticks. At 120 Hz it recomputes the error between the desired target and the in-game cursor and sends a capped `(dx, dy)` to the [Linux adapter](native/).
 
+## Waypoint map
+
+Read from the bottom up. The solid cyan line connects climbing waypoints **1–182**. The dashed orange line shows flight references **183–191**. In flight, the controller aims directly at **191**. The lines show the route plan, not the path of a particular run.
+
+[![Full mountain map with 191 numbered waypoints from the start to the finish](assets/waypoints.png)](assets/waypoints.png)
+
 ## How Astra learned to climb
 
 We first divided the mountain into waypoint transitions and ran many short attempts in the original Unity game. We then tested longer climbs from the start. Those runs exposed a gap: arriving at a ledge with momentum is different from starting there at rest. We collected more examples of carrying a swing into the next climb and recovering after a slip.
