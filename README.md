@@ -1,0 +1,84 @@
+# Getting Over It — Autonomous Climbing Agent
+
+English · [简体中文](README-CN.md)
+
+A research controller for *Getting Over It with Bennett Foddy*. It reads the game state, chooses where to move the hammer and adjusts the input every physics tick. It does not move the desktop mouse.
+
+**What runs from a fresh clone?** The inference demo runs both networks on a synthetic observation without launching Unity. The full controller also needs the Linux game, route, terrain and examples of successful actions. These are not distributed here.
+
+## Try the networks
+
+Use Python 3.10 or newer. PyTorch is only needed for training.
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python agent/demo.py
+```
+
+The first line gives a target relative to the body `(x, y)` and a cap on input magnitude. The second gives two progress estimates at different horizons and a fall score. The score is not a calibrated probability. The demo uses an empty terrain field, so its output tests inference, not climbing ability.
+
+## How it climbs
+
+1. [Navigation](agent/navigation.py) selects a waypoint using the current position and progress. The goal can change after a fall.
+2. The [policy](agent/general_policy.py) encodes motion, the relative goal and local terrain into 111 features. Three 320-unit SiLU layers predict eight possible action modes. The policy samples a target and an input cap at 10 Hz.
+3. The [controller](agent/controller.py) can replace that proposal with an action from a similar successful state. A [critic](agent/critic.py) scores candidate outcomes. Unlike the local policy, the full controller uses map coordinates and region-specific recovery rules. [Flight](agent/flight.py) handles coasting near the summit.
+4. The [runner](agent/run.py) holds the target for 12 physics ticks. At 120 Hz it recomputes the error between the desired target and the in-game cursor and sends a capped `(dx, dy)` to the [Linux adapter](native/).
+
+## Full-game results
+
+In six uninterrupted runs from the start, the hybrid controller reached the credits within 60 minutes of **simulated game time**. There were no mid-run reloads or manual interventions.
+
+| Batch | Run 1 | Run 2 | Run 3 |
+| :--- | ---: | ---: | ---: |
+| 1 | 12:41.48 | 17:05.70 | 21:46.39 |
+| 2 | 34:39.99 | 08:59.92 | 17:45.88 |
+
+The runs shared a seed for the first three minutes of closed-loop control, then used different seeds. These are six observations, not a guarantee of success. They were measured before the code was reorganized for publication. The published controller matched all 5,400 decisions when fed the recorded states from one run. This checks decision replay, not a new physics simulation.
+
+## Running with private assets
+
+Use a separate working directory. Set `REPO` to the absolute path of this checkout before changing directories. The following commands assume you already have the following compatible inputs:
+
+```text
+game/
+seeds/origin.xml
+seeds/plans.json
+points191.json
+field.npz
+joint1.npz
+durable2.npz
+safe2.npz
+episodic1.npz
+elites.npz
+cross1.npz
+```
+
+The adapter targets a specific Linux x86-64 IL2CPP build. Check the offsets in [tick.inc](native/tick.inc) against your build. Use an isolated game copy with `UnityPlayer.so`, `GameAssembly.so` and `GettingOverIt_Data/`. Create the data symlink only if absent. Choose a new output directory for each run.
+
+```bash
+ln -s GettingOverIt_Data game/Official_Data
+g++ -std=c++17 -O2 "$REPO/native/lab.cpp" -pthread -ldl -Lgame -l:UnityPlayer.so \
+  -Wl,-rpath,'$ORIGIN' -o game/Official.x86_64
+OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python "$REPO/agent/run.py" runs/attempt --seed 1715 --seconds 3600
+python "$REPO/tools/hour_check.py" runs/attempt
+python "$REPO/agent/replay.py" runs/attempt/1-1715.npz
+```
+
+[hour_check.py](tools/hour_check.py) checks the start, timing, trajectory continuity and credits event. Large position jumps require matching in-game teleporter evidence. [replay.py](agent/replay.py) recomputes decisions offline from saved observations.
+
+## Training on your own data
+
+```bash
+python -m pip install torch
+python "$REPO/agent/train_travel.py"
+python "$REPO/agent/critic_data.py" outcomes1 ./training_rollouts
+python "$REPO/agent/critic.py"
+```
+
+[train_travel.py](agent/train_travel.py) fits the policy on weighted successful actions. It expects `field.npz`, `clean191.npz`, `strict_add.npz`, `recoveryData1_good.npz` and `originRecover1_good.npz`. See the script for the array keys and sampling weights.
+
+[critic_data.py](agent/critic_data.py) derives progress and fall targets from `training_rollouts/<worker>/*.npz`. Each archive needs a JSON `record` with `ok` set to true and an `a` matrix with 20 observation and 3 action columns. The critic reserves the last 50,000 eligible rows for validation, so you need more than that to train.
+
+Training writes `travel1.npz` and `risk1.npz` in the working directory. Inference reads [weights/](weights/) (1.10 MiB total). The weights contain only network parameters. Training does not rebuild the separate action memories; see [episodic.py](agent/episodic.py), [cross_memory.py](agent/cross_memory.py) and the `*_fit.py` scripts for their construction.

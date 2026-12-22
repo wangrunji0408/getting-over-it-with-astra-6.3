@@ -1,0 +1,20 @@
+# Deny by default. This checkout also contains private experiments and game files.
+/*
+!/.gitignore
+!/README.md
+!/README-CN.md
+!/requirements.txt
+!/agent/
+!/native/
+!/weights/
+!/tools/
+/agent/*
+!/agent/*.py
+/native/*
+!/native/*.cpp
+!/native/*.inc
+/tools/*
+!/tools/*.py
+/weights/*
+!/weights/travel1.npz
+!/weights/risk1.npz

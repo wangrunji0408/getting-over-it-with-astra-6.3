@@ -1,0 +1,84 @@
+# Getting Over It 自主攀爬智能体
+
+[English](README.md) · 简体中文
+
+这是一个为《Getting Over It with Bennett Foddy》开发的实验性控制器。它读取游戏状态，决定锤子要移到哪里，再根据每个物理帧的反馈修正输入。整个过程不占用系统鼠标。
+
+**克隆后能直接运行什么？** 推理示例用一条合成观测运行两个神经网络，无需启动 Unity。完整通关还依赖 Linux 版游戏、路线、地形和成功动作样本，这些文件不随仓库发布。
+
+## 快速体验
+
+使用 Python 3.10 或更高版本。只有训练时需要 PyTorch。
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python agent/demo.py
+```
+
+第一行是相对身体的目标位置 `(x, y)` 和输入幅度上限。第二行是短期进展、较长期进展和跌落评分。跌落评分不是经过校准的概率。示例使用空白地形，只用于检查推理流程，不能衡量攀爬能力。
+
+## 如何攀爬
+
+1. [导航模块](agent/navigation.py)根据当前位置和路线进度选择关键点。发生跌落后，控制器可以重新选择目标。
+2. [策略网络](agent/general_policy.py)把运动状态、相对目标和周围地形编码为 111 个特征。三层各含 320 个单元的 SiLU 隐藏层预测 8 种动作模式，每秒采样 10 次目标位置和输入幅度上限。
+3. [控制器](agent/controller.py)检索相似状态下的成功动作，必要时替换策略网络的提议。[评价网络](agent/critic.py)估计候选动作的后果。局部策略使用相对信息，完整控制器还会使用地图坐标和分区恢复规则。接近终点时，[飞行模块](agent/flight.py)判断何时靠惯性滑行。
+4. [运行脚本](agent/run.py)将目标保持 12 个物理帧。每帧以 120 Hz 的物理频率重新计算目标与游戏内光标的偏差，限制输入幅度，再将 `(dx, dy)` 发给 [Linux 游戏适配器](native/)。
+
+## 整局测试
+
+混合控制器从起点连续运行 6 局，全部在 **60 分钟模拟游戏时间**内触发片尾字幕。测试期间没有中途读档或人工接管。
+
+| 批次 | 第 1 局 | 第 2 局 | 第 3 局 |
+| :--- | ---: | ---: | ---: |
+| 1 | 12:41.48 | 17:05.70 | 21:46.39 |
+| 2 | 34:39.99 | 08:59.92 | 17:45.88 |
+
+各局前 3 分钟使用相同随机种子，控制器仍实时读取状态并决策；之后使用不同种子。6 局结果不能保证每次都能通关。表中成绩来自公开整理代码前的测试。用其中一局记录的状态复算，公开版控制器的 5,400 次决策全部匹配。这验证的是决策一致性，没有重新运行整局物理模拟。
+
+## 使用本地文件运行游戏
+
+先将 `REPO` 设为本仓库的绝对路径，再切换到单独的工作目录。以下命令假设目录中已有与代码匹配的文件：
+
+```text
+game/
+seeds/origin.xml
+seeds/plans.json
+points191.json
+field.npz
+joint1.npz
+durable2.npz
+safe2.npz
+episodic1.npz
+elites.npz
+cross1.npz
+```
+
+适配器针对特定的 Linux x86-64 IL2CPP 构建。请对照本机版本核对 [tick.inc](native/tick.inc) 中的偏移量。使用独立的游戏副本，包含 `UnityPlayer.so`、`GameAssembly.so` 和 `GettingOverIt_Data/`。仅在数据目录链接不存在时创建它，每次测试都指定新的输出目录。
+
+```bash
+ln -s GettingOverIt_Data game/Official_Data
+g++ -std=c++17 -O2 "$REPO/native/lab.cpp" -pthread -ldl -Lgame -l:UnityPlayer.so \
+  -Wl,-rpath,'$ORIGIN' -o game/Official.x86_64
+OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python "$REPO/agent/run.py" runs/attempt --seed 1715 --seconds 3600
+python "$REPO/tools/hour_check.py" runs/attempt
+python "$REPO/agent/replay.py" runs/attempt/1-1715.npz
+```
+
+[hour_check.py](tools/hour_check.py) 检查起点、时间步长、轨迹连续性和字幕事件。出现大幅位置跳变时，需要对应的游戏内传送事件作为证据。[replay.py](agent/replay.py) 根据保存的观测离线复算决策。
+
+## 使用自己的数据训练
+
+```bash
+python -m pip install torch
+python "$REPO/agent/train_travel.py"
+python "$REPO/agent/critic_data.py" outcomes1 ./training_rollouts
+python "$REPO/agent/critic.py"
+```
+
+[train_travel.py](agent/train_travel.py) 使用加权成功动作训练策略网络。它读取 `field.npz`、`clean191.npz`、`strict_add.npz`、`recoveryData1_good.npz` 和 `originRecover1_good.npz`。数组键名和采样权重见脚本。
+
+[critic_data.py](agent/critic_data.py) 从 `training_rollouts/<worker>/*.npz` 提取进展和跌落标签。每个文件需要包含 `ok` 为真的 JSON 记录 `record`，以及由 20 列观测和 3 列动作组成的矩阵 `a`。评价网络预留最后 50,000 条有效样本用于验证，训练时需要超过这个数量。
+
+训练脚本在工作目录生成 `travel1.npz` 和 `risk1.npz`。推理默认读取 [weights/](weights/) 下的权重，合计 1.10 MiB，仅包含网络参数。动作记忆库需要单独构建，相关代码见 [episodic.py](agent/episodic.py)、[cross_memory.py](agent/cross_memory.py) 和 `*_fit.py` 系列脚本。
