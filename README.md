@@ -2,11 +2,11 @@
 
 English · [简体中文](README-CN.md)
 
+Getting Over It with Astra 6.3 is an AI agent that plays *Getting Over It with Bennett Foddy* autonomously from the foot of the mountain to the end credits. It reads the original game’s physics state and controls the hammer without moving your desktop mouse.
+
 ![Astra climbing from the start to the credits, with a close-up of the hammer and a full-map trace](assets/ascent.gif)
 
 **08:59.92 · 10× replay.** The close-up tracks the body in cyan and the hammerhead in orange. The map on the right shows the full route, including falls and retries. Both traces come from recorded physics positions, not predicted targets.
-
-A research controller for *Getting Over It with Bennett Foddy*. It reads the game state, chooses where to move the hammer and adjusts the input every physics tick. It does not move the desktop mouse.
 
 **What runs from a fresh clone?** The inference demo runs both networks on a synthetic observation without launching Unity. The full controller also needs the Linux game, route, terrain and examples of successful actions. These are not distributed here.
 
