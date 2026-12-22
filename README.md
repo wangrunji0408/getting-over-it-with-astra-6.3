@@ -32,9 +32,9 @@ The first line gives a target relative to the body `(x, y)` and a cap on input m
 
 ## Waypoint map
 
-Read from the bottom up. The solid cyan line connects climbing waypoints **1–182**. The dashed orange line shows flight references **183–191**. In flight, the controller aims directly at **191**. The lines show the route plan, not the path of a particular run.
+Read from the bottom up. The cyan line connects climbing waypoints **1–183**. The controller can target **183** on approach to the flight zone. Once in flight, it aims directly at **191**. The dashed line shows the target direction, not a prescribed path. Unused points **184–190** are omitted.
 
-[![Full mountain map with 191 numbered waypoints from the start to the finish](assets/waypoints.png)](assets/waypoints.png)
+[![Waypoint map from the foot of the mountain to the finish](assets/waypoints.svg)](assets/waypoints.svg)
 
 ## How Astra learned to climb
 
