@@ -2,19 +2,13 @@
 
 This is the local capture setup for the Steam macOS 1.85 build. It needs the matching game, Xcode command line tools, FFmpeg with VideoToolbox and the private assets described below. The public inference demo does not require these files.
 
-[Select2](select2.py) augments the original controller with short sequences retrieved by state and scored for sustained progress. Before retrieval, it checks 1.5 seconds of body and relative hammer motion. If both stay nearly still, it releases the contact and sweeps the hammer, alternating directions on retries. The adapter preserves the same cursor mode as the Linux input bridge. Even with identical inputs, tiny differences after loading a save can change later collisions; the seed does not specify a fixed movie.
+The recorder loads [miniExact](../weights/miniExact.npz) through the same Python controller as the Linux runner. Run `git lfs pull` first. The filename 14083 identifies a recording seed, not a model. The Linux benchmark does not measure macOS capture performance.
 
 ## Prepare a local workspace
 
 Run from the repository root. Place an independent copy of the app at `fastrec/Practice.app` and an isolated game profile under `fastrec/Library/Application Support/net.Foddy.GettingOverIt/SaveSystem/Cloud/local/profile.xml`. The builder checks the original Steam library hash and modifies the copy. Keep the checkout path short: the assembly stubs include absolute paths and have fixed size limits.
 
-Put the action memories, terrain field and points191.json listed in the [main README](../README.md) in fastrec/, along with the starting save as origin.xml. Put plans.json in linux/seeds/. Build the extra route memory from your own training runs, from a directory containing points191.json:
-
-```bash
-python "$REPO/agent/route_fit.py" training_runs/first training_runs/second
-```
-
-Each input directory contains worker subdirectories with full rollout NPZ files (record and a). The output is models/general/sprint63/route.npz in the checkout. The builder refuses to overwrite an existing memory.
+Place the starting save at `fastrec/origin.xml`. No separate route, terrain field or action archive is required for capture.
 
 ## Build and record
 
@@ -40,14 +34,14 @@ bash fastrec/render.sh
 ```
 
 The script expects the matching `fastrec/Astra-6.3-full-run.mp4` and
-`fastrec/run-14083.npz` from the recorder, the policy's `fastrec/field.npz`
+`fastrec/run-14083.npz` from the recorder, a terrain visualization file `fastrec/field.npz`
 and a local `headless/terrain.json` array of
 `[name, layer, is_trigger, [[x, y], ...]]` collider records in world coordinates.
 These files are not distributed. The script builds a native renderer and
 regenerates its intermediate `fastrec/hud.dat`; run one job per checkout.
 
-The left panel reconstructs the policy's 9×9 terrain samples, hammer probes,
-cursor and goal at 10 Hz. The right panel follows the player at 60 Hz. It
+The left panel shows the local 9×9 terrain samples, hammer probes,
+cursor and goal at 10 Hz. The terrain probes are for visualization and are not miniExact inputs. The right panel follows the player at 60 Hz. It
 keeps the entire trail, fading older segments to a faint line. Both panels
 fade out when the physics log ends so the credits remain visible.
 

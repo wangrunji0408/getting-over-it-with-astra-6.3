@@ -5,7 +5,6 @@ from pathlib import Path
 
 import numpy as np
 from episodic import scale
-from scipy.spatial import cKDTree
 
 
 # Irreversible milestone crossings: reward entering the landing region, not vertical speed.
@@ -63,14 +62,6 @@ def traincross(names, path):
 
 
 class Cross:
-    def __init__(self, name):
-        d = np.load(name)
-        self.z = d["z"]
-        self.h = d["h"]
-        self.lab = d["labels"]
-        self.tree = cKDTree(self.z[:, 0] / scale)
-        self.follow = None
-
     def act(self, a, t, rng):
         if self.follow and t:
             i, k = self.follow

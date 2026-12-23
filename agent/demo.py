@@ -1,28 +1,20 @@
-"""Run both neural networks on a synthetic observation, without Unity or a dataset."""
-
-from pathlib import Path
+"""Exercise both exact matching and ordinary retrieval without Unity."""
 
 import numpy as np
-from critic import predict
-from general_policy import encode, sample_action
+from mini import MiniExact
 
 
 def main():
-    weights = Path(__file__).resolve().parents[1] / "weights"
-    policy = dict(np.load(weights / "travel1.npz", allow_pickle=False))
-    critic = dict(np.load(weights / "risk1.npz", allow_pickle=False))
-    obs = np.zeros((1, 20), dtype=np.float32)
-    obs[0, 2:6] = [1, -2, 1, -2]  # Hammer and virtual cursor relative to the body
-    obs[0, 18:20] = [2, 4]  # Relative goal
-    field = np.zeros((600, 1400), dtype=np.int8)
-    encoded = encode(obs, field)
-    action = sample_action(policy, encoded[0], rng=None)
-    candidate = np.column_stack([obs[:, :10], action[None]]).astype(np.float32)
-    scores = predict(critic, candidate)
-    assert encoded.shape == (1, 111) and scores.shape == (1, 3)
-    assert np.isfinite(action).all() and np.isfinite(scores).all()
-    print("Target x, y and input cap:", action)
-    print("Short progress, later progress and fall score:", scores[0])
+    agent = MiniExact(1734)
+    rng = np.random.default_rng(803743)
+    key = min(
+        agent.precise,
+        key=lambda b: np.linalg.norm(np.frombuffer(b, "f", count=2) - agent.route[0]),
+    )
+    state = np.frombuffer(key, "f").copy()
+    print("Exact match:", agent.decide(state, 0, rng))
+    state[0] += 0.01
+    print("Nearby state:", agent.decide(state, 12, rng))
 
 
 if __name__ == "__main__":

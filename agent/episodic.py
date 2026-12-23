@@ -4,7 +4,6 @@ from pathlib import Path
 
 import numpy as np
 from progress_data import geometry, progress
-from scipy.spatial import cKDTree
 
 scale = np.array([0.55, 0.55, 0.62, 0.62, 1.5, 1.5, 3, 3, 10, 10], dtype="f")
 
@@ -61,13 +60,6 @@ def train(names, path):
 
 
 class Controller:
-    def __init__(self, path):
-        d = np.load(path)
-        self.z = d["z"]
-        self.h = d["h"]
-        self.tree = cKDTree(self.z[:, 0] / scale)
-        self.follow = 0
-
     def get(self, a, t, rng, style):
         if self.follow and t:
             i, k = self.follow

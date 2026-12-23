@@ -1,4 +1,4 @@
-"""Visualize the local policy input for a recording timestamp."""
+"""Draw a local terrain overlay for a recording timestamp."""
 
 import subprocess as sp
 import sys
@@ -8,8 +8,7 @@ from pathlib import Path
 
 import numpy as np
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "agent"))
-from general_policy import encode, grid, ring
+from terrain_view import encode, grid, ring
 
 
 def svg(r, v):

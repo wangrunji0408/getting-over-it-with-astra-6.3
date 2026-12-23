@@ -1,6 +1,7 @@
 # Deny by default. This checkout also contains private experiments and game files.
 /*
 !/.gitignore
+!/.gitattributes
 !/README.md
 !/README-CN.md
 !/requirements.txt
@@ -10,14 +11,18 @@
 !/tools/
 /agent/*
 !/agent/*.py
+/agent/navigation.py
+/agent/flight.py
+/agent/route_fit.py
+/agent/train_travel.py
+/agent/general_policy.py
 /native/*
 !/native/*.cpp
 !/native/*.inc
 /tools/*
 !/tools/*.py
 /weights/*
-!/weights/travel1.npz
-!/weights/risk1.npz
+!/weights/miniExact.npz
 !/assets/
 /assets/*
 !/assets/ascent.gif
@@ -25,7 +30,6 @@
 
 !/fastrec/
 /fastrec/*
-!/fastrec/select2.py
 !/fastrec/record14083.py
 !/fastrec/live.py
 !/fastrec/finish.py
@@ -37,4 +41,5 @@
 !/fastrec/hud.cpp
 !/fastrec/hud_data.py
 !/fastrec/observation.py
+!/fastrec/terrain_view.py
 !/fastrec/render.sh

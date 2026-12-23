@@ -11,28 +11,12 @@ from contextlib import contextmanager
 from pathlib import Path
 
 import numpy as np
-from controller import WEIGHTS, Optimist
-from flight import coast, inside
-from general_policy import encode, sample_action
-from navigation import adaptive_goal
+from mini import MiniExact
 
 
-def decide(controller, net, field, rng, obs, tick, flying, goal, stopped):
-    x, y, cap = sample_action(net, encode(obs[None], field)[0], rng)
-    if not flying:
-        override = controller.get(obs, tick, rng, controller.seed % 2)
-        if override is not None:
-            x, y, cap = map(float, override)
-    elif coast(obs[:2], obs[6:8], goal):
-        cap = 0.0
-    if flying and stopped:
-        theta = tick / 12 * 1.22
-        x, y, cap = 3.6 * math.cos(theta), 3.6 * math.sin(theta), 3.5
-    return x, y, 0.0 if cap < 0.18 else cap
-
-
-def rollout(sock, controller, net, field, xy, seconds):
-    rng = np.random.default_rng(792823 + 10000 + 901)
+def rollout(sock, controller, seconds, *, initial_seed=803743):
+    xy = controller.route
+    rng = np.random.default_rng(initial_seed)
     start = 480
     z = np.zeros((start + seconds * 120 + 1, 11), "f")
     actions = []
@@ -58,14 +42,7 @@ def rollout(sock, controller, net, field, xy, seconds):
             sock.sendall(struct.pack("<ffi", 0, 0, -1))
             continue
         if tick % 12 == 0:
-            flying = inside(pos)
-            target = (
-                xy[-1]
-                if flying
-                else adaptive_goal(
-                    pos, xy, tick, 901 if tick <= 21600 else controller.seed
-                )
-            )
+            target = xy[-1]
             prev = np.concatenate([z[max(start, t - lag), 6:8] for lag in (1, 6, 12)])
             obs = np.concatenate(
                 [
@@ -77,17 +54,7 @@ def rollout(sock, controller, net, field, xy, seconds):
                     target - pos,
                 ]
             ).astype("f")
-            u, v, cap = decide(
-                controller,
-                net,
-                field,
-                rng,
-                obs,
-                tick,
-                flying,
-                xy[-1],
-                tick >= 120 and np.linalg.norm(pos - z[t - 120, :2]) < 0.03,
-            )
+            u, v, cap = controller.decide(obs, tick, rng)
             actions.append(np.r_[obs, u, v, cap])
         dx = u + float(pos[0]) - float(z[t, 4])
         dy = v + float(pos[1]) - float(z[t, 5])
@@ -144,22 +111,26 @@ def game_session(d, xml):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("output", type=Path)
-    parser.add_argument("--seed", type=int, default=1715)
+    parser.add_argument("--seed", type=int, default=1734)
+    parser.add_argument(
+        "--initial-seed",
+        type=int,
+        default=803743,
+        help="Seed for the first 180 seconds",
+    )
     parser.add_argument("--seconds", type=int, default=3600)
     args = parser.parse_args()
     if not 1 <= args.seconds <= 3600:
         parser.error("expected 1..3600 seconds")
-    route = (
-        json.loads(Path("points191.json").read_text())[:182]
-        + json.loads(Path("seeds/plans.json").read_text())[0][99:]
-    )
-    xy = np.array([[v["x"], v["y"]] for v in route])
-    controller = Optimist(args.seed)
-    net = dict(np.load(WEIGHTS / "travel1.npz"))
-    field = np.load("field.npz")["field"]
+    controller = MiniExact(args.seed)
     d = args.output.resolve()
     with game_session(d, Path("seeds/origin.xml").read_bytes()) as server:
-        z, a = rollout(server, controller, net, field, xy, args.seconds)
+        z, a = rollout(
+            server,
+            controller,
+            args.seconds,
+            initial_seed=args.initial_seed,
+        )
     p = z[:, :2]
     valid = bool(
         np.isfinite(z).all()
@@ -170,6 +141,8 @@ def main():
         {
             "i": 1,
             "j": args.seed,
+            "initial_seed": args.initial_seed,
+            "seconds": (len(z) - 1) / 120,
             "credits": bool(z[-1, 10]),
             "ok": valid,
             "peak": float(p[:, 1].max()),

@@ -2,125 +2,60 @@
 
 English · [简体中文](README-CN.md)
 
-Astra 6.3 autonomously trained this AI model to beat *Getting Over It with Bennett Foddy* on its own.
+Astra 6.3 autonomously trained **miniExact**, a model that plays *Getting Over It with Bennett Foddy* from the foot of the mountain to the credits.
 
-![The model’s climb from the start to the credits, with a close-up of the hammer and a full-map trace](assets/ascent.gif)
+[One 8.78 MB file](weights/miniExact.npz) contains the compressed action demonstrations, route and neural risk scorer. The demo and game runner need no separate action library, terrain file or policy weights.
 
-**08:59.92 · 10× replay.** The close-up tracks the body in cyan and the hammerhead in orange. The map on the right shows the full route, including falls and retries. Both traces come from recorded physics positions, not predicted targets.
+![Historical climb with body, hammerhead and full route](assets/ascent.gif)
 
-**What runs from a fresh clone?** The inference demo runs both networks on a synthetic observation without launching Unity. The full controller also needs the Linux game, route, terrain and examples of successful actions. These are not distributed here.
+The 10× animation shows an earlier controller's 08:59.92 run. Cyan tracks the body and orange tracks the hammerhead. The miniExact measurements are below.
 
-## Try the networks
+## Try the controller
 
-Use Python 3.10 or newer. PyTorch is only needed for training.
+Install Git LFS and Python 3.10+ first. From the checkout:
 
 ```bash
+git lfs install
+git lfs pull
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
 python agent/demo.py
 ```
 
-The first line gives a target relative to the body `(x, y)` and a cap on input magnitude. The second gives two progress estimates at different horizons and a fall score. The score is not a calibrated probability. The demo uses an empty terrain field, so its output tests inference, not climbing ability.
+The demo looks up a recorded state, then moves it slightly to exercise ordinary retrieval. Each output is a target relative to the body and a limit on input magnitude. No Unity installation is needed for this check.
 
-## How it climbs
+## Results
 
-1. [Navigation](agent/navigation.py) selects a waypoint using the current position and progress. The goal can change after a fall.
-2. The [policy](agent/general_policy.py) encodes motion, the relative goal and local terrain into 111 features. Three 320-unit SiLU layers predict eight possible action modes. The policy samples a target and an input cap at 10 Hz.
-3. The [controller](agent/controller.py) can replace that proposal with an action from a similar successful state. A [critic](agent/critic.py) scores candidate outcomes. Unlike the local policy, the full controller uses map coordinates and region-specific recovery rules. [Flight](agent/flight.py) handles coasting near the summit.
-4. The [runner](agent/run.py) holds the target for 12 physics ticks. At 120 Hz it recomputes the error between the desired target and the in-game cursor and sends a capped `(dx, dy)` to the [Linux adapter](native/).
+Three uninterrupted Linux trials from the original save reached the credits in **17:38, 21:32 and 17:05** (mean **18:45**). The initial and later seed pairs were (803743, 1734), (803744, 1735) and (803745, 1736). These three trials do not establish a 15-minute average.
 
-The [macOS recorder](fastrec/) uses the Select2 controller and captures accelerated Unity gameplay with sound. A recorded run with seed 14083 reached the finish in **15:45.78** and showed the credits.
+In a separate test, **79 of 100** randomly selected settled poses reached credits within 60 simulated minutes. The median successful time was 19:57. Counting failures as 60 minutes, the mean was 31:03. The sample was drawn without replacement from 1,000 body-and-hammer poses with NumPy seed 71239405. The baseline passed exactly the same 79 poses.
 
-## Waypoint map
+## How the model learned
 
-Read from the bottom up. The cyan line connects climbing waypoints **1–183**. The controller can target **183** on approach to the flight zone. Once in flight, it aims directly at **191**. The dashed line shows the target direction, not a prescribed path. Unused points **184–190** are omitted.
+1. Multiple headless instances of the original Unity game ran [short attempts](agent/collect_sections.py) from saves around the route. Varying hammer positions, approach velocities and actions produced successful climbs, slips and falls.
+2. We [extracted moving transitions](agent/chain_data.py), indexed demonstrations by state and trained a [risk scorer](agent/critic.py) on [progress and falls](agent/critic_data.py) from both successes and failures. Quantization and shared overlapping clips keep the complete package at 8,775,522 bytes.
+3. A fast training run contributed 5,647 exact state/action pairs. This effectively memorizes the opening. All three measured runs first diverged at 97.2 seconds. On a miss the [controller](agent/controller.py) retrieves similar states, scores candidates and can recover from stalls.
 
-[![Waypoint map from the foot of the mountain to the finish](assets/waypoints.svg)](assets/waypoints.svg)
+[miniExact](agent/mini.py) uses absolute map coordinates, motion, hammer and cursor state, recent inputs and region-specific rules. It has no action policy network or separate flight controller. The [runner](agent/run.py) chooses actions at 10 Hz and converts the target to cursor deltas at 120 Hz.
 
-## How the training data was generated
+[![Training waypoint map](assets/waypoints.svg)](assets/waypoints.svg)
 
-**Run short climbs in parallel.** Multiple Linux instances of the original Unity game ran without graphics or sound. We loaded saves near waypoints and varied starting positions, hammer angles or action sampling seeds. For difficult moves, we also started one ledge earlier or replayed a promising approach and tried different swings from there.
+The map shows the route used to organize training and evaluation. It does not prescribe a sequence of movements.
 
-**Record the state and action together.** We logged body, hammerhead and cursor positions at 120 Hz. Every 12 physics ticks, we stored 20 observations (positions, velocities, recent mouse inputs and relative goal) and three action values (relative target coordinates and an input cap). The training code uses the recorded positions to sample terrain around the body and hammerhead.
+## Run the Linux game
 
-**Select examples by outcome.** [Strict samples](agent/strict_pack.py) require entering the next waypoint's radius. Some hard-section searches also accepted landing at a later waypoint. [Moving transitions](agent/chain_data.py) capture arrivals with momentum followed by another hit. [Recovery examples](agent/progress_data.py) are scored by route progress over the next 0.5–5 seconds. A failed run can still contain useful moves.
-
-## How the model learned to climb
-
-1. **Learn from successful moves.** We checked waypoint hits against the recorded positions, removed duplicate and idle rows from the extra hard-section samples, and balanced sampling across sections. Recovery examples account for 40% of the policy's training draws, not necessarily 40% of the raw data.
-2. **Preserve different ways to move.** The [policy](agent/train_travel.py) was trained from scratch for 14 epochs by maximizing the likelihood of demonstrated actions under an eight-component Gaussian mixture. If a push and a pull can both work, the model can represent both instead of averaging them into a weak movement.
-3. **Learn from setbacks too.** The [critic](agent/critic.py) trained for 10 epochs on outcomes from actual runs, including failures. At six offsets from 0.4 to 5.8 seconds, we measured route progress and checked whether the player was more than seven units below the starting height. The critic learns two progress estimates and a fall score.
-4. **Test the whole controller.** We indexed successful actions by state, tested difficult sections separately, then ran uninterrupted climbs. The results below measure the policy, critic, action retrieval and navigation together. The two neural networks alone were not evaluated as the complete agent.
-
-## Full-game results
-
-In six uninterrupted runs from the start, the hybrid controller reached the credits within 60 minutes of **simulated game time**. There were no mid-run reloads or manual interventions.
-
-| Batch | Run 1 | Run 2 | Run 3 |
-| :--- | ---: | ---: | ---: |
-| 1 | 12:41.48 | 17:05.70 | 21:46.39 |
-| 2 | 34:39.99 | 08:59.92 | 17:45.88 |
-
-The runs shared a seed for the first three minutes of closed-loop control, then used different seeds. These are six observations, not a guarantee of success. They were measured before the code was reorganized for publication. The published controller matched all 5,400 decisions when fed the recorded states from one run. This checks decision replay, not a new physics simulation.
-
-## Running with private assets
-
-Use a separate working directory. Set `REPO` to the absolute path of this checkout before changing directories. The following commands assume you already have the following compatible inputs:
-
-```text
-game/
-seeds/origin.xml
-seeds/plans.json
-points191.json
-field.npz
-joint1.npz
-durable2.npz
-safe2.npz
-episodic1.npz
-elites.npz
-cross1.npz
-```
-
-The adapter targets a specific Linux x86-64 IL2CPP build. Check the offsets in [tick.inc](native/tick.inc) against your build. Use an isolated game copy with `UnityPlayer.so`, `GameAssembly.so` and `GettingOverIt_Data/`. Create the data symlink only if absent. Choose a new output directory for each run.
+Set REPO to the absolute checkout path and switch to a separate lab directory. Supply your own compatible Linux x86-64 IL2CPP copy under game/ and a starting save at seeds/origin.xml. Check [adapter offsets](native/tick.inc) against your build. Create the data link only if absent and use a fresh output directory.
 
 ```bash
 ln -s GettingOverIt_Data game/Official_Data
 g++ -std=c++17 -O2 "$REPO/native/lab.cpp" -pthread -ldl -Lgame -l:UnityPlayer.so \
   -Wl,-rpath,'$ORIGIN' -o game/Official.x86_64
-OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python "$REPO/agent/run.py" runs/attempt --seed 1715 --seconds 3600
+OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python "$REPO/agent/run.py" runs/attempt
 python "$REPO/tools/hour_check.py" runs/attempt
-python "$REPO/agent/replay.py" runs/attempt/1-1715.npz
+python "$REPO/agent/replay.py" runs/attempt/1-1734.npz
 ```
 
-[hour_check.py](tools/hour_check.py) checks the start, timing, trajectory continuity and credits event. Large position jumps require matching in-game teleporter evidence. [replay.py](agent/replay.py) recomputes decisions offline from saved observations.
+The audit checks physics timing, continuity and the credits event. Replay verifies decisions on saved observations; use the original platform because numerical differences can change retrieval. See [macOS recording](fastrec/) for capture and optional overlays.
 
-## Training on your own data
-
-### Collect new samples
-
-In the Linux workspace above, use an existing policy and a matching checkpoint. This example samples ordered waypoint hits with a different seed for each attempt:
-
-```bash
-python "$REPO/agent/collect_sections.py" trials --start 1 --save seeds/origin.xml --attempts 3 --seconds 16
-python "$REPO/agent/strict_pack.py" trials
-python "$REPO/agent/chain_data.py" trials
-python "$REPO/agent/progress_data.py" trials
-```
-
-The extractors produce `strict_add.npz`, `chain_data.npz` and `trials_good.npz`. The second reports when no moving transition qualifies. Change `--start` and `--save` together. [Cleaning](agent/clean191.py) also requires historical hard-section, segment and terrain archives. These datasets, saves and some early search scripts are not distributed, so the example alone cannot regenerate the full training set.
-
-### Train the networks
-
-```bash
-python -m pip install torch
-python "$REPO/agent/train_travel.py"
-python "$REPO/agent/critic_data.py" outcomes1 ./training_rollouts
-python "$REPO/agent/critic.py"
-```
-
-[train_travel.py](agent/train_travel.py) fits the policy on weighted successful actions. It expects `field.npz`, `clean191.npz`, `strict_add.npz`, `recoveryData1_good.npz` and `originRecover1_good.npz`. See the script for the array keys and sampling weights.
-
-[critic_data.py](agent/critic_data.py) derives progress and fall targets from `training_rollouts/<worker>/*.npz`. Each archive needs a JSON `record` with `ok` set to true and an `a` matrix with 20 observation and 3 action columns. The critic reserves the last 50,000 eligible rows for validation, so you need more than that to train.
-
-Training writes `travel1.npz` and `risk1.npz` in the working directory. Inference reads [weights/](weights/) (1.10 MiB total). The weights contain only network parameters. Training does not rebuild the separate action memories; see [episodic.py](agent/episodic.py), [cross_memory.py](agent/cross_memory.py) and the `*_fit.py` scripts for their construction.
+The game, saves and training datasets are excluded. Sampling new sections also requires points191.json with waypoint radii. The scripts illustrate the training pipeline; the original dataset cannot be rebuilt from this checkout alone.

@@ -1,4 +1,3 @@
-import json
 import os
 import shutil
 import socket
@@ -12,24 +11,14 @@ D = Path(__file__).resolve().parent
 os.chdir(D)
 sys.path.insert(0, str(D.parent / "agent"))
 import numpy as np
-from run import WEIGHTS, Optimist, rollout
+from mini import MiniExact
+from run import rollout
 
 full = "--live" in sys.argv or "--benchmark" in sys.argv
 if full:
-    sys.path.insert(0, str(D.parent / "fastrec"))
-    from select2 import Fast
-
-    seed = int(sys.argv[sys.argv.index("--seed") + 1]) if "--seed" in sys.argv else 1715
-    agent = (Optimist if "--baseline" in sys.argv else Fast)(seed)
-    print("Controller:", type(agent).__name__, "seed", seed, flush=True)
-    net = dict(np.load(WEIGHTS / "travel1.npz"))
-    field = np.load("field.npz")["field"]
-    route = (
-        json.loads(Path("points191.json").read_text())[:182]
-        + json.loads(Path("../linux/seeds/plans.json").read_text())[0][99:]
-    )
-    xy = np.array([[v["x"], v["y"]] for v in route])
-    print("Ready", xy[0], flush=True)
+    seed = int(sys.argv[sys.argv.index("--seed") + 1]) if "--seed" in sys.argv else 1734
+    agent = MiniExact(seed)
+    print("Ready", agent.route[0], "seed", seed, flush=True)
 for name in ["checkpoint.ack", "checkpoint.req", "input.bin", "report"]:
     Path(name).unlink(missing_ok=True)
 a, b = socket.socketpair()
@@ -161,7 +150,7 @@ try:
     start = time.time()
     if full:
         frames, actions = rollout(
-            Stream(), agent, net, field, xy, 30 if "--benchmark" in sys.argv else 7200
+            Stream(), agent, 30 if "--benchmark" in sys.argv else 7200
         )
         np.savez(
             "local.npz" if "--benchmark" in sys.argv else f"run-{seed}.npz",

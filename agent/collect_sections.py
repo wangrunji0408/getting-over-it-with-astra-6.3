@@ -7,11 +7,11 @@ import struct
 from pathlib import Path
 
 import numpy as np
-from general_policy import encode, sample_action
-from run import WEIGHTS, game_session
+from mini import MiniExact
+from run import game_session
 
 
-def collect(sock, xy, radius, start, seconds, seed, field, net):
+def collect(sock, xy, radius, start, seconds, seed, controller):
     rng = np.random.default_rng(seed)
     warm = 480
     z = np.zeros((warm + 120 * seconds + 1, 11), "f")
@@ -52,9 +52,7 @@ def collect(sock, xy, radius, start, seconds, seed, field, net):
                     xy[target] - pos,
                 ]
             ).astype("f")
-            u, v, cap = sample_action(net, encode(obs[None], field)[0], rng)
-            if cap < 0.18:
-                cap = 0.0
+            u, v, cap = controller.decide(obs, tick, rng)
             actions.append(np.r_[obs, u, v, cap])
         delta = np.array([u, v], dtype=float) + pos - z[t, 4:6]
         z[t, 6:8] = delta * min(3, cap / max(0.001, np.linalg.norm(delta)))
@@ -94,14 +92,13 @@ def main():
         )
     xy = np.array([[p["x"], p["y"]] for p in points])
     radius = np.array([p["radius"] for p in points])
-    net = dict(np.load(WEIGHTS / "travel1.npz"))
-    field = np.load("field.npz")["field"]
     xml = args.save.read_bytes()
     for seed in range(args.seed, args.seed + args.attempts):
         d = args.output.resolve() / f"{args.start}-{seed}"
+        controller = MiniExact(seed)
         with game_session(d, xml) as sock:
             z, a, m = collect(
-                sock, xy, radius, args.start, args.seconds, seed, field, net
+                sock, xy, radius, args.start, args.seconds, seed, controller
             )
         print(m, flush=True)
         np.savez_compressed(
